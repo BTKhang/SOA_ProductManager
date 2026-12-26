@@ -20,7 +20,7 @@ const recalculateOrderTotal = async (orderId, connection = pool) => {
 // 1. Lấy danh sách mặt hàng (hỗ trợ lọc theo ?order_id=...)
 const getAllOrderItems = async (req, res) => {
     try {
-        const { order_id } = req.query;
+        const { order_id, product_id } = req.query;
 
         let query = 'SELECT id, order_id, product_id, product_name, quantity, unit_price, total_price FROM order_items';
         const params = [];
@@ -30,6 +30,10 @@ const getAllOrderItems = async (req, res) => {
             params.push(Number(order_id));
         }
 
+        if (product_id) {
+            query += (params.length ? ' AND' : ' WHERE') + ' product_id = ?';
+            params.push(Number(product_id));
+        }
         query += ' ORDER BY id DESC';
 
         const [rows] = await pool.query(query, params);

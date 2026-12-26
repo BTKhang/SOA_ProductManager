@@ -2,14 +2,9 @@ const mysql = require('mysql2/promise');
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
-const dbConfig = {
-    host: process.env.DB_HOST || 'localhost',
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || '',
-    port: Number(process.env.DB_PORT) || 3306
-};
+const dbConfig = require('../../databaseConfig')('order', 3312);
 
-const dbName = process.env.DB_NAME || 'order_service_db';
+const dbName = process.env.ORDER_DB_NAME || 'order_service_db';
 
 const initDatabase = async () => {
     try {

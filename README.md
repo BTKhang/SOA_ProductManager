@@ -1,17 +1,18 @@
 # Hệ Thống Quản Lý Đơn Hàng & Sản Phẩm (Kiến trúc SOA)
 
-Hệ thống được xây dựng theo kiến trúc hướng dịch vụ (Service-Oriented Architecture - SOA) bao gồm 3 dịch vụ độc lập kết nối qua RESTful API:
+Hệ thống được xây dựng theo kiến trúc hướng dịch vụ (Service-Oriented Architecture - SOA) bao gồm 4 dịch vụ độc lập kết nối qua RESTful API:
 - **Auth Service (cổng 3000):** Đảm nhiệm xác thực người dùng, đăng ký, đăng nhập 2 bước (2FA) và cấp phát / xác minh JSON Web Token (JWT).
 - **Product Service (cổng 3001):** Quản lý thông tin danh mục sản phẩm (CRUD kèm hình ảnh, giá, tồn kho) và phục vụ giao diện web người dùng.
+- **Reporting Service (cổng 3003)** lưu báo cáo theo sản phẩm và đơn hàng, xác thực qua Auth và chỉ lấy dữ liệu nguồn qua HTTP.
 - **Order Service (cổng 3002):** Quản lý đơn hàng và các mặt hàng trong đơn (`orders` & `order_items`), tự động liên lạc với Product Service để xác thực đơn giá, kiểm tra tồn kho và trừ số lượng trong kho khi tạo đơn.
 
 ---
 
 ## 1. Công nghệ sử dụng
 
-- **Backend:** Node.js, Express.js
+- **Backend:** Node.js 22+, Express.js
 - **Cơ sở dữ liệu:** MySQL (sử dụng thư viện `mysql2/promise` với connection pool và tự động tạo bảng nếu chưa có)
-- **Giao tiếp liên dịch vụ:** RESTful API với `axios`
+- **Giao tiếp liên dịch vụ:** RESTful API với `axios` và `fetch`
 - **Bảo mật:** JWT (`jsonwebtoken`), mã hóa dữ liệu, xác thực 2FA
 - **Frontend:** HTML5, TailwindCSS, FontAwesome, Vanilla JavaScript (Fetch API)
 
@@ -36,6 +37,7 @@ SOA/
 │   ├── routes/                    # Khai báo các endpoint sản phẩm
 │   └── app.js                     # Điểm khởi chạy Product Service & Web UI
 │
+├── report-service/                # Reporting API (Port 3003)
 ├── order-service/                 # Dịch vụ quản lý đơn hàng (Port 3002)
 │   ├── config/db.js               # Kết nối CSDL order_service_db
 │   ├── controllers/               # Xử lý CRUD đơn hàng (orders) & mặt hàng (order_items)
@@ -50,7 +52,7 @@ SOA/
 │   └── app.js                     # Xử lý gọi API & logic hiển thị
 │
 ├── database.sql                   # Script CSDL sản phẩm mẫu
-├── run_both.js                    # Script khởi chạy đồng thời cả 3 dịch vụ
+├── run_both.js                    # Script khởi chạy đồng thời cả 4 dịch vụ
 ├── test.js                        # Script kiểm thử tự động toàn bộ 3 dịch vụ
 ├── package.json
 └── README.md
@@ -65,11 +67,26 @@ SOA/
 npm install
 ```
 
-### Bước 2: Khởi tạo dữ liệu MySQL
-Import 3 file SQL vào MySQL (hoặc các dịch vụ sẽ tự động khởi tạo cơ sở dữ liệu và bảng tương ứng khi khởi động):
-- `auth-service/database_auth.sql` (CSDL: `auth_service_db`)
-- `database.sql` (CSDL: `product_service_db`)
-- `order-service/database_order.sql` (CSDL: `order_service_db`)
+### Bước 2. Khởi tạo MySQL bằng Docker Compose
+
+Mở Docker Desktop ở chế độ Linux containers. Từ thư mục chứa compose.yaml, chạy trong PowerShell
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+docker compose up -d --wait
+docker compose ps
+```
+
+Khi tạo .env mới, thay mật khẩu mẫu trước lần khởi tạo volume đầu tiên. Mỗi dịch vụ Node.js chạy trên máy và dùng một MySQL 8.4 riêng, có tài khoản, mạng và volume riêng. Cổng MySQL chỉ mở trên 127.0.0.1. Dùng docker compose stop để dừng và giữ dữ liệu.
+
+| Dịch vụ | HTTP | MySQL | Database |
+|---|---|---|---|
+| Auth | 3000 | 3310 | auth_service_db |
+| Product | 3001 | 3311 | product_service_db |
+| Order | 3002 | 3312 | order_service_db |
+| Reporting | 3003 | 3313 | report_service_db |
+
+Ứng dụng tự tạo bảng và dữ liệu mẫu khi khởi chạy. Reporting dùng report-service/database_report.sql.
 
 *Tài khoản mặc định để kiểm tra:*
 - **Tên đăng nhập:** `admin`
@@ -80,34 +97,36 @@ Import 3 file SQL vào MySQL (hoặc các dịch vụ sẽ tự động khởi t
 
 ## 4. Hướng dẫn Khởi chạy
 
-### Cách 1: Khởi chạy cả 3 dịch vụ cùng một lúc (Khuyên dùng)
+### Cách 1: Khởi chạy cả 4 dịch vụ cùng một lúc (Khuyên dùng)
 ```bash
 node run_both.js
 ```
 *(hoặc `npm run start:all` / `npm run start:both`)*
 
-Lệnh trên sẽ tự động bật đồng thời cả 3 dịch vụ:
+Lệnh trên sẽ tự động bật đồng thời cả 4 dịch vụ:
 - Auth Service: `http://localhost:3000`
 - Product Service & Web UI: `http://localhost:3001`
 - Order Service: `http://localhost:3002`
+- Reporting Service: `http://localhost:3003/`
 
 ### Cách 2: Khởi chạy từng dịch vụ trên các terminal riêng
 - Auth Service: `npm run auth` (hoặc `node auth-service/server.js`)
 - Product Service: `npm start` (hoặc `node src/app.js`)
+- Reporting Service: `npm run report`
 - Order Service: `npm run order` (hoặc `node order-service/server.js`)
 
 ---
 
 ## 5. Sử dụng trên Trình duyệt
 
-Truy cập: **`http://localhost:3001`**
+Truy cập: **`http://localhost:3000`**
 
 1. **Đăng nhập & Xác thực 2FA:** Nhập tài khoản `admin` / `123456`, sau đó nhập mã OTP 6 số để đăng nhập.
-2. **Quản lý sản phẩm (Tab "Sản phẩm"):**
+2. **Quản lý sản phẩm (Trang "Sản phẩm"):**
    - Xem bảng sản phẩm, hình ảnh, đơn giá và số lượng tồn kho.
    - Thêm sản phẩm mới (kèm link ảnh online), chỉnh sửa hoặc xóa sản phẩm.
    - Tìm kiếm sản phẩm theo tên hoặc mô tả.
-3. **Quản lý đơn hàng (Tab "Đơn hàng"):**
+3. **Quản lý đơn hàng (Trang "Đơn hàng"):**
    - Bấm **"Tạo đơn hàng mới"**: Nhập tên khách hàng, email và chọn sản phẩm đưa vào giỏ hàng. Hệ thống tự động kiểm tra tồn kho tại Product Service; nếu số lượng vượt quá tồn kho sẽ có cảnh báo.
    - Khi hoàn tất tạo đơn: Số lượng tồn kho tại Product Service tự động được khấu trừ.
    - Xem chi tiết đơn hàng: Xem danh sách các mặt hàng trong đơn, số lượng, đơn giá, tổng tiền.
@@ -175,3 +194,27 @@ Script sẽ tự động:
 4. Thử nghiệm kiểm tra tồn kho (từ chối 400 khi đặt hàng quá số lượng trong kho).
 5. Đặt hàng thành công, trừ tồn kho và cập nhật doanh thu.
 6. Cập nhật trạng thái và xóa dữ liệu kiểm thử.
+
+
+## BTH 5 – Báo cáo kinh doanh
+
+Mỗi lần lưu tạo một bản ghi tại thời điểm lập. Không cộng nhiều bản báo cáo của cùng một đối tượng.
+
+API tại http://localhost:3003 yêu cầu Authorization: Bearer <token> từ Auth Service. Gửi JSON cho POST. Tham số :id là mã báo cáo.
+
+| Phương thức | Đường dẫn | Nội dung |
+|---|---|---|
+| GET | /reports/products | Danh sách báo cáo sản phẩm |
+| GET | /reports/products/:id | Chi tiết sản phẩm |
+| POST | /reports/products | {"product_id":1,"unit_cost":12000000} |
+| DELETE | /reports/products/:id | Xóa báo cáo sản phẩm |
+| GET | /reports/orders | Danh sách báo cáo đơn hàng |
+| GET | /reports/orders/:id | Chi tiết và các dòng hàng |
+| POST | /reports/orders | {"order_id":1,"unit_costs":{"1":12000000,"3":500000}} |
+| DELETE | /reports/orders/:id | Xóa báo cáo đơn và bỏ liên kết đến báo cáo sản phẩm |
+
+- Tồn kho lấy trực tiếp từ Product. Chỉ ghi nhận số lượng bán và doanh thu của đơn completed. Doanh thu tính theo đơn giá lúc bán nhân số lượng.
+- Dữ liệu gốc thiếu giá nhập. Báo cáo tổng hợp áp dụng một giá vốn do người lập cung cấp cho mỗi sản phẩm. Chi phí bằng số lượng bán nhân giá vốn. Lợi nhuận bằng doanh thu trừ chi phí. Nhập giá vốn cho mọi ID sản phẩm trong đơn.
+- POST /reports/products cũng nhận {"product_id":1,"order_report_id":1} để dùng riêng các dòng hàng và giá vốn của báo cáo đơn đã lưu.
+- Có thể cấu hình REPORT_PORT, AUTH_SERVICE_URL (đường dẫn xác minh), PRODUCT_SERVICE_URL (đến /products), ORDER_SERVICE_URL (đến /orders), ORDER_ITEMS_URL (đến /order_items).
+- Chạy npm run test:report khi report-db đã sẵn sàng. Kiểm thử dùng HTTP giả lập cho ba dịch vụ nguồn và rollback dữ liệu kiểm thử trong MySQL.

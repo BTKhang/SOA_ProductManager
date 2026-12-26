@@ -1,12 +1,7 @@
 const mysql = require('mysql2/promise');
 require('dotenv').config();
 
-const dbConfig = {
-    host: process.env.DB_HOST || 'localhost',
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || '',
-    port: Number(process.env.DB_PORT) || 3306
-};
+const dbConfig = require('../../databaseConfig')('product', 3311);
 
 const dbName = process.env.PRODUCT_DB_NAME || (process.env.DB_NAME && process.env.DB_NAME !== 'auth_service_db' ? process.env.DB_NAME : 'product_service_db');
 

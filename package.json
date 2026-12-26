@@ -9,7 +9,9 @@
     "order": "node order-service/server.js",
     "start:both": "node run_both.js",
     "start:all": "node run_both.js",
-    "test": "node test.js"
+    "test": "node test.js",
+    "report": "node report-service/server.js",
+    "test:report": "node --test report-service/report.test.js"
   },
   "keywords": [
     "nodejs",

@@ -1,0 +1,51 @@
+x-mysql: &mysql
+  image: mysql:8.4
+  command: --innodb-buffer-pool-size=64M
+  healthcheck:
+    test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -u $$MYSQL_USER $$MYSQL_DATABASE -e 'SELECT 1'"]
+    interval: 5s
+    timeout: 4s
+    retries: 30
+services:
+  auth-db:
+    <<: *mysql
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: auth_service_db
+      MYSQL_USER: auth_app
+      MYSQL_PASSWORD: ${AUTH_DB_PASSWORD:?Configure .env}
+    ports: ["127.0.0.1:3310:3306"]
+    volumes: [auth_data:/var/lib/mysql]
+    networks: [auth]
+  product-db:
+    <<: *mysql
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: product_service_db
+      MYSQL_USER: product_app
+      MYSQL_PASSWORD: ${PRODUCT_DB_PASSWORD:?Configure .env}
+    ports: ["127.0.0.1:3311:3306"]
+    volumes: [product_data:/var/lib/mysql]
+    networks: [product]
+  order-db:
+    <<: *mysql
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: order_service_db
+      MYSQL_USER: order_app
+      MYSQL_PASSWORD: ${ORDER_DB_PASSWORD:?Configure .env}
+    ports: ["127.0.0.1:3312:3306"]
+    volumes: [order_data:/var/lib/mysql]
+    networks: [order]
+  report-db:
+    <<: *mysql
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: report_service_db
+      MYSQL_USER: report_app
+      MYSQL_PASSWORD: ${REPORT_DB_PASSWORD:?Configure .env}
+    ports: ["127.0.0.1:3313:3306"]
+    volumes: [report_data:/var/lib/mysql]
+    networks: [report]
+networks: {auth: {}, product: {}, order: {}, report: {}}
+volumes: {auth_data: {}, product_data: {}, order_data: {}, report_data: {}}
