@@ -1,12 +1,12 @@
 require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
+const mountWeb = require('../web');
 const openDatabase = require('./db');
 const { createReport, fail, validId } = require('./controller');
 
 function createApp(db, env = process.env) {
     const app = express();
-    app.use(cors());
+    mountWeb(app, 'reports');
     app.use(express.json());
     const route = fn => (req,res,next) => fn(req,res,next).catch(next);
     app.get('/health', route(async (_, res) => {

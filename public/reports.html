@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Báo cáo kinh doanh</title>
+<style>
+body{font:15px/1.6 system-ui;background:#f3f6fb;color:#162946;margin:5vh auto;width:min(94%,1080px)}
+section,form{background:white;border:1px solid #dce4ee;border-radius:14px;padding:20px;margin:18px 0;overflow:auto}
+button,select,input{font:inherit;padding:8px 12px;border:1px solid #ccd6e4;border-radius:8px;background:white;color:inherit}
+button,a{cursor:pointer;color:#1759ab}button[aria-pressed=true],button[type=submit]{background:#174f9c;color:white}
+table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right;font-size:14px}
+td,th{padding:12px;border-bottom:1px solid #e6ebf2}th{color:#536883;background:#f7f9fc}
+label{display:inline-grid;gap:5px;margin:5px}#msg{color:#a33918}p{color:#536883}
+dialog{border:0;border-radius:16px;max-width:min(90vw,750px)}dialog::backdrop{background:#16294680}nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}nav button{margin-left:auto}nav a{text-decoration:none}#msg{white-space:pre-line}
+</style>
+<nav><b>Store Manager</b> · <a href="http://localhost:3001/">Sản phẩm</a> · <a href="http://localhost:3002/">Đơn hàng</a> · <a href="/">Báo cáo</a> <button id="btnLogout">Đăng xuất</button></nav>
+<h1>Báo cáo kinh doanh</h1>
+<button id="products">Theo sản phẩm</button> <button id="orders">Theo đơn hàng</button>
+<form id="editor">
+<label id="choice">Chọn dữ liệu<select id="source" required></select></label>
+<span id="costs"></span> <button type="submit">Lưu báo cáo</button>
+<p>Chỉ tính đơn đã hoàn thành. Giá vốn tính cho một đơn vị sản phẩm, theo đồng Việt Nam.</p>
+</form>
+<div role="alert" id="msg"></div>
+<section><strong id="summary"></strong><table id="results"></table></section>
+<dialog id="detail"><form method="dialog"><button>Đóng</button></form><h2></h2><div></div></dialog>
+<script src="app.js"></script>
+<script src="reports.js"></script>
+</html>

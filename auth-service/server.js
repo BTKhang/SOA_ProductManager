@@ -1,5 +1,5 @@
 const express = require('express');
-const cors = require('cors');
+const mountWeb = require('../web');
 require('dotenv').config({ path: require('path').resolve(__dirname, '.env') });
 
 const authRoutes = require('./routes/authRoutes');
@@ -7,7 +7,7 @@ const authRoutes = require('./routes/authRoutes');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(cors());
+mountWeb(app, 'auth');
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -19,7 +19,7 @@ app.use((req, res, next) => {
     next();
 });
 
-app.get('/', (req, res) => {
+app.get('/health', (req, res) => {
     res.json({
         service: 'auth-service',
         status: 'running',
@@ -27,6 +27,7 @@ app.get('/', (req, res) => {
     });
 });
 
+app.post('/logout', (_,res) => res.clearCookie('store_session').sendStatus(204));
 app.use('/', authRoutes);
 app.use('/api/auth', authRoutes);
 

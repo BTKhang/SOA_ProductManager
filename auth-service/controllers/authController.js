@@ -211,6 +211,7 @@ const verify2FA = async (req, res) => {
         // Cập nhật Token vào bảng User
         await pool.query('UPDATE User SET Token = ? WHERE IdUser = ?', [token, user.IdUser]);
 
+        res.cookie('store_session',token,{httpOnly:true,sameSite:'strict',maxAge:86400000});
         return res.status(200).json({
             success: true,
             message: 'Xác thực 2FA thành công',
@@ -253,6 +254,7 @@ const verifyToken = async (req, res) => {
         }
 
         const decoded = jwt.verify(token, JWT_SECRET);
+        if (decoded.stage) return res.status(401).json({success:false,message:'Chưa hoàn tất xác thực'});
 
         const userId = decoded.id || decoded.IdUser;
         const [rows] = await pool.query(

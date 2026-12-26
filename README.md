@@ -198,7 +198,7 @@ Script sẽ tự động:
 
 ## BTH 5 – Báo cáo kinh doanh
 
-Mỗi lần lưu tạo một bản ghi tại thời điểm lập. Không cộng nhiều bản báo cáo của cùng một đối tượng.
+Đăng nhập tại http://localhost:3000 rồi chọn **Báo cáo** trên thanh điều hướng hoặc mở http://localhost:3003/. Chọn sản phẩm hoặc đơn đã hoàn thành, nhập giá vốn từng mặt hàng và lưu. Mỗi lần lưu tạo một bản ghi tại thời điểm lập. Không cộng nhiều bản báo cáo của cùng một đối tượng.
 
 API tại http://localhost:3003 yêu cầu Authorization: Bearer <token> từ Auth Service. Gửi JSON cho POST. Tham số :id là mã báo cáo.
 
@@ -218,3 +218,23 @@ API tại http://localhost:3003 yêu cầu Authorization: Bearer <token> từ Au
 - POST /reports/products cũng nhận {"product_id":1,"order_report_id":1} để dùng riêng các dòng hàng và giá vốn của báo cáo đơn đã lưu.
 - Có thể cấu hình REPORT_PORT, AUTH_SERVICE_URL (đường dẫn xác minh), PRODUCT_SERVICE_URL (đến /products), ORDER_SERVICE_URL (đến /orders), ORDER_ITEMS_URL (đến /order_items).
 - Chạy npm run test:report khi report-db đã sẵn sàng. Kiểm thử dùng HTTP giả lập cho ba dịch vụ nguồn và rollback dữ liệu kiểm thử trong MySQL.
+
+## BTH 6 – Quy trình bán hàng
+
+Dùng cùng tên máy `localhost` cho cả bốn trang để trình duyệt gửi cookie HttpOnly. Có thể dùng Bearer token khi kiểm thử API riêng.
+
+1. Mở [Đăng nhập](http://localhost:3000/), nhập tài khoản mẫu và mã xác thực trên màn hình.
+2. Tại [Sản phẩm](http://localhost:3001/), chọn **Đặt hàng**. Trang [Đơn hàng](http://localhost:3002/) tự đưa sản phẩm vào giỏ. Có thể thêm nhiều mặt hàng trước khi nhập tên, email và gửi đơn.
+3. Giao diện gọi `POST /orders` với thông tin khách và `draft: true`, rồi gửi `POST /order_items` với `order_id` và mảng `items` gồm `product_id`, `quantity`, `unit_price`. Order kiểm tra giá qua Product rồi gọi `PUT /products/:id` với `stock_delta` âm. Không gọi trừ kho lần nữa ở trình duyệt. Đơn chỉ hiện trong danh sách sau khi thêm hàng thành công.
+4. Chọn **Đã thanh toán và giao hàng** để mô phỏng xác nhận của bên thứ ba. Trang gọi `PUT /orders/:id` với `{"status":"completed"}`. Nếu hủy đơn đang chờ, dịch vụ trả số lượng đã đặt về kho.
+5. Bấm **Lập báo cáo** để chuyển tới [Báo cáo](http://localhost:3003/). Nhập giá vốn mỗi sản phẩm. Trang gửi `POST /reports/orders` rồi `POST /reports/products` cho từng mã sản phẩm, liên kết bằng `order_report_id`. Bấm **Chi tiết** để đối chiếu số liệu theo đơn hoặc sản phẩm.
+
+Ví dụ dữ liệu gửi đến `POST /reports/orders` cho một đơn chỉ có một mặt hàng. Trường revenue đầu vào là đơn giá bán theo đề bài. Dịch vụ đối chiếu đơn đã hoàn thành rồi nhân số lượng để tính doanh thu.
+
+```json
+{"order_id":3,"items":[{"product_id":1,"total_sold":2,"revenue":32500000,"cost":24000000}]}
+```
+
+### Kiểm thử trên trình duyệt
+
+Khi bốn dịch vụ đang chạy với dữ liệu mẫu, dùng `npm run test:purchase` để chạy Edge tự động. Kiểm thử tạo đơn thật trên môi trường đang chạy, trừ một sản phẩm mã 1 và lưu hai báo cáo. Chỉ chạy trên dữ liệu thử nghiệm. Chạy `npm run build:css` sau khi chỉnh lớp Tailwind trong giao diện.

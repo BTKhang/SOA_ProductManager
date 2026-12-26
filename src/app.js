@@ -1,7 +1,6 @@
 const express = require('express');
-const cors = require('cors');
+const mountWeb = require('../web');
 const path = require('path');
-const jwt = require('jsonwebtoken');
 require('dotenv').config();
 
 const productRoutes = require('./routes/productRoutes');
@@ -10,12 +9,11 @@ const pool = require('./config/db');
 const app = express();
 const PORT = process.env.PORT && process.env.PORT !== '3000' ? process.env.PORT : 3001;
 
-app.use(cors());
+mountWeb(app, 'products');
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Giao diện web
-app.use(express.static(path.join(__dirname, '../public')));
 
 // Log request
 app.use((req, res, next) => {
@@ -42,21 +40,6 @@ app.get('/api/health', async (req, res) => {
             error: err.message
         });
     }
-});
-
-// Sinh token test
-app.post('/dev/token', (req, res) => {
-    const payload = req.body.payload || {
-        id: 1,
-        username: 'admin'
-    };
-    const secret = process.env.JWT_SECRET || 'supersecret_jwt_key_soa_2026';
-    const token = jwt.sign(payload, secret, { expiresIn: '24h' });
-
-    res.json({
-        success: true,
-        token
-    });
 });
 
 // Routes sản phẩm

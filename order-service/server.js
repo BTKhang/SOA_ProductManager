@@ -1,5 +1,5 @@
 const express = require('express');
-const cors = require('cors');
+const mountWeb = require('../web');
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
@@ -10,7 +10,7 @@ const pool = require('./config/db');
 const app = express();
 const PORT = process.env.ORDER_PORT || (process.env.PORT && process.env.PORT !== '3000' && process.env.PORT !== '3001' ? process.env.PORT : 3002);
 
-app.use(cors());
+mountWeb(app, 'orders');
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -44,7 +44,7 @@ app.get('/api/health', async (req, res) => {
     }
 });
 
-app.get('/', (req, res) => {
+app.get('/health', (req, res) => {
     res.json({
         service: 'order-service',
         status: 'running',

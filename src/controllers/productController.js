@@ -132,6 +132,17 @@ const updateProduct = async (req, res) => {
             });
         }
 
+        if (req.body.stock_delta !== undefined) {
+            const delta = req.body.stock_delta;
+            if (!Number.isSafeInteger(delta) || !delta) return res.status(400).json({success:false,message:'Số lượng không hợp lệ'});
+            const [result] = await pool.execute(
+                'UPDATE products SET quantity = quantity + ? WHERE id = ? AND quantity >= ?',
+                [delta, Number(id), Math.max(0,-delta)]
+            );
+            if (!result.affectedRows) return res.status(409).json({success:false,message:'Tồn kho đã thay đổi'});
+            return res.json({success:true});
+        }
+
         const [existing] = await pool.query(
             'SELECT * FROM products WHERE id = ?',
             [Number(id)]

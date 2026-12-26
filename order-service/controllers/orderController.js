@@ -7,7 +7,7 @@ const PRODUCT_SERVICE_URL = process.env.PRODUCT_SERVICE_URL || 'http://localhost
 const getAllOrders = async (req, res) => {
     try {
         const [orders] = await pool.query(
-            'SELECT id, customer_name, customer_email, total_amount, status, created_at, updated_at FROM orders ORDER BY id DESC'
+            'SELECT id, customer_name, customer_email, total_amount, status, created_at, updated_at FROM orders WHERE status <> \'draft\' ORDER BY id DESC'
         );
 
         return res.status(200).json({
@@ -74,8 +74,17 @@ const getOrderById = async (req, res) => {
 // Tạo đơn hàng mới kèm kiểm tra tồn kho từ Product Service
 const createOrder = async (req, res) => {
     let conn;
+    const debited = [];
+    const adjust = (item, sign) => axios.put(PRODUCT_SERVICE_URL + '/' + item.product_id,
+        {stock_delta:sign * item.quantity}, {headers:{Authorization:req.headers.authorization},timeout:5000});
     try {
-        const { customer_name, customer_email, items } = req.body;
+        let { customer_name, customer_email, items } = req.body;
+        const draftId = req.checkoutDraft;
+        if (draftId) {
+            const [[draft]] = await pool.execute("SELECT * FROM orders WHERE id=? AND status='draft'",[draftId]);
+            if (!draft) return res.status(409).json({success:false,message:'Đơn đã xử lý hoặc không tồn tại'});
+            ({customer_name,customer_email} = draft);
+        }
 
         if (!customer_name || typeof customer_name !== 'string' || customer_name.trim() === '') {
             return res.status(400).json({
@@ -91,6 +100,12 @@ const createOrder = async (req, res) => {
             });
         }
 
+        if (!draftId && req.body.draft === true) {
+            const [draft] = await pool.execute(
+                "INSERT INTO orders (customer_name,customer_email,total_amount,status) VALUES (?,?,0,'draft')",
+                [customer_name.trim(),customer_email.trim()]);
+            return res.status(201).json({success:true,data:{id:draft.insertId,status:'draft'}});
+        }
         // Chuẩn hóa danh sách mặt hàng (hỗ trợ cả items array hoặc single product shorthand)
         let orderItemsList = items;
         if (!orderItemsList && req.body.product_id) {
@@ -126,7 +141,7 @@ const createOrder = async (req, res) => {
                 });
             }
 
-            if (!quantity || isNaN(quantity) || quantity <= 0) {
+            if (!Number.isSafeInteger(quantity) || quantity <= 0) {
                 return res.status(400).json({
                     success: false,
                     message: 'Số lượng sản phẩm phải lớn hơn 0'
@@ -170,13 +185,15 @@ const createOrder = async (req, res) => {
             }
 
             const unitPrice = Number(product.price);
+            if (item.unit_price != null && Number(item.unit_price) !== unitPrice) {
+                return res.status(409).json({success:false,message:'Giá đã thay đổi. Vui lòng chọn lại sản phẩm.'});
+            }
             const totalPrice = quantity * unitPrice;
             totalAmount += totalPrice;
 
             validatedItems.push({
                 product_id: productId,
                 product_name: product.name,
-                current_stock: product.quantity,
                 quantity,
                 unit_price: unitPrice,
                 total_price: totalPrice
@@ -187,12 +204,20 @@ const createOrder = async (req, res) => {
         conn = await pool.getConnection();
         await conn.beginTransaction();
 
-        const [orderResult] = await conn.query(
-            'INSERT INTO orders (customer_name, customer_email, total_amount, status) VALUES (?, ?, ?, ?)',
-            [customer_name.trim(), customer_email.trim(), totalAmount, 'pending']
-        );
-
-        const newOrderId = orderResult.insertId;
+        let newOrderId = draftId;
+        if (draftId) {
+            const [updated] = await conn.execute(
+                "UPDATE orders SET total_amount=?,status='pending' WHERE id=? AND status='draft'",[totalAmount,draftId]);
+            if (!updated.affectedRows) {
+                await conn.rollback();
+                return res.status(409).json({success:false,message:'Đơn đã được xử lý'});
+            }
+        } else {
+            const [created] = await conn.execute(
+                "INSERT INTO orders (customer_name,customer_email,total_amount,status) VALUES (?,?,?,'pending')",
+                [customer_name.trim(),customer_email.trim(),totalAmount]);
+            newOrderId = created.insertId;
+        }
         const insertedItems = [];
 
         for (const item of validatedItems) {
@@ -211,18 +236,8 @@ const createOrder = async (req, res) => {
                 total_price: item.total_price
             });
 
-            // Cập nhật trừ tồn kho trong Product Service
-            try {
-                const remainingStock = item.current_stock - item.quantity;
-                await axios.put(`${PRODUCT_SERVICE_URL}/${item.product_id}`, {
-                    quantity: remainingStock
-                }, {
-                    headers: authHeader,
-                    timeout: 4000
-                });
-            } catch (stockErr) {
-                console.warn(`[Warning] Không thể tự động cập nhật tồn kho cho sản phẩm #${item.product_id}:`, stockErr.message);
-            }
+            await adjust(item,-1);
+            debited.push(item);
         }
 
         await conn.commit();
@@ -242,7 +257,12 @@ const createOrder = async (req, res) => {
 
     } catch (error) {
         if (conn) await conn.rollback();
-        console.error('Lỗi createOrder:', error);
+        for (const item of debited) {
+            try { await adjust(item,1); }
+            catch (err) { console.error('Cần đối soát kho',item.product_id,item.quantity,err.message); }
+        }
+        if (error.response?.status === 409) return res.status(409).json({success:false,message:'Không đủ tồn kho'});
+        console.error('Lỗi createOrder:', error.message);
         return res.status(500).json({
             success: false,
             message: 'Lỗi máy chủ khi tạo đơn hàng',
@@ -275,6 +295,8 @@ const updateOrderStatus = async (req, res) => {
         }
 
         const currentOrder = existing[0];
+        if (['draft','cancelled'].includes(currentOrder.status))
+            return res.status(409).json({success:false,message:'Không thể đổi trạng thái đơn này'});
         const validStatuses = ['pending', 'completed', 'cancelled'];
 
         let newStatus = currentOrder.status;
@@ -300,10 +322,37 @@ const updateOrderStatus = async (req, res) => {
         const updatedCustomerName = customer_name ? customer_name.trim() : currentOrder.customer_name;
         const updatedCustomerEmail = customer_email ? customer_email.trim() : currentOrder.customer_email;
 
-        await pool.query(
-            'UPDATE orders SET status = ?, customer_name = ?, customer_email = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-            [newStatus, updatedCustomerName, updatedCustomerEmail, Number(id)]
-        );
+        const conn = await pool.getConnection();
+        const restored = [];
+        const adjust = (line,sign) => axios.put(PRODUCT_SERVICE_URL+'/'+line.product_id,
+            {stock_delta:sign*line.quantity},{headers:{Authorization:req.headers.authorization},timeout:5000});
+        try {
+            await conn.beginTransaction();
+            const [[locked]] = await conn.execute('SELECT status FROM orders WHERE id=? FOR UPDATE',[Number(id)]);
+            if (!locked || locked.status !== currentOrder.status) {
+                await conn.rollback();
+                return res.status(409).json({success:false,message:'Đơn đã thay đổi, vui lòng tải lại'});
+            }
+            if (newStatus === 'cancelled') {
+                const [lines] = await conn.execute('SELECT product_id,quantity FROM order_items WHERE order_id=?',[Number(id)]);
+                for (const line of lines) {
+                    await adjust(line,1);
+                    restored.push(line);
+                }
+            }
+            await conn.execute('UPDATE orders SET status=?,customer_name=?,customer_email=? WHERE id=?',
+                [newStatus,updatedCustomerName,updatedCustomerEmail,Number(id)]);
+            await conn.commit();
+        } catch (error) {
+            await conn.rollback();
+            for (const line of restored) {
+                try { await adjust(line,-1); }
+                catch (err) { console.error('Cần đối soát kho',line.product_id,line.quantity,err.message); }
+            }
+            throw error;
+        } finally {
+            conn.release();
+        }
 
         const [updatedRows] = await pool.query('SELECT * FROM orders WHERE id = ?', [Number(id)]);
 
@@ -343,6 +392,9 @@ const deleteOrder = async (req, res) => {
             });
         }
 
+        if (existing[0].status === 'pending') {
+            return res.status(409).json({success:false,message:'Hãy hủy đơn để hoàn kho trước khi xóa'});
+        }
         // Xóa đơn hàng (các order_items sẽ tự động xóa nhờ ON DELETE CASCADE)
         await pool.query('DELETE FROM orders WHERE id = ?', [Number(id)]);
 
